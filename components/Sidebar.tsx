@@ -6,6 +6,7 @@ import {
   CreditCard, 
   ArrowLeftRight, 
   BarChart3, 
+  Settings as SettingsIcon,
   LogOut,
   Wallet
 } from 'lucide-react';
@@ -27,6 +28,7 @@ const Sidebar: React.FC = () => {
     { to: '/accounts', icon: <CreditCard size={20} />, label: '銀行帳戶' },
     { to: '/transactions', icon: <ArrowLeftRight size={20} />, label: '財務記錄' },
     { to: '/analysis', icon: <BarChart3 size={20} />, label: 'AI 報表' },
+    { to: '/settings', icon: <SettingsIcon size={20} />, label: '帳戶設定' },
   ];
 
   return (

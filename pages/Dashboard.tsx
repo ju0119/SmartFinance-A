@@ -1,28 +1,47 @@
 
 import React, { useState, useEffect } from 'react';
-import { 
-  TrendingUp, 
-  TrendingDown, 
-  Wallet, 
-  ArrowUpRight,
-  Plus
-} from 'lucide-react';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer,
-  Cell
-} from 'recharts';
+import { TrendingUp, TrendingDown, Wallet, ArrowUpRight, Plus, Loader2 } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { collection, query, onSnapshot, orderBy, limit } from 'firebase/firestore';
+import { db, auth, isOffline } from '../firebase';
 import { DEMO_ACCOUNTS, DEMO_TRANSACTIONS } from '../constants';
 import { BankAccount, Transaction } from '../types';
+import { Link } from 'react-router-dom';
 
 const Dashboard: React.FC = () => {
-  const [accounts] = useState<BankAccount[]>(DEMO_ACCOUNTS);
-  const [transactions] = useState<Transaction[]>(DEMO_TRANSACTIONS);
+  const [accounts, setAccounts] = useState<BankAccount[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (isOffline) {
+      setAccounts(DEMO_ACCOUNTS);
+      setTransactions(DEMO_TRANSACTIONS);
+      setLoading(false);
+      return;
+    }
+
+    if (!db || !auth?.currentUser) return;
+
+    // Listen to Accounts
+    const qAcc = query(collection(db, `users/${auth.currentUser.uid}/accounts`));
+    const unsubAcc = onSnapshot(qAcc, (snap) => {
+      setAccounts(snap.docs.map(d => ({ id: d.id, ...d.data() } as BankAccount)));
+    });
+
+    // Listen to Transactions
+    const qTx = query(
+      collection(db, `users/${auth.currentUser.uid}/transactions`),
+      orderBy('date', 'desc'),
+      limit(5)
+    );
+    const unsubTx = onSnapshot(qTx, (snap) => {
+      setTransactions(snap.docs.map(d => ({ id: d.id, ...d.data() } as Transaction)));
+      setLoading(false);
+    });
+
+    return () => { unsubAcc(); unsubTx(); };
+  }, []);
 
   const totalBalance = accounts.reduce((acc, curr) => acc + curr.balance, 0);
   const monthlyIncome = transactions
@@ -32,29 +51,34 @@ const Dashboard: React.FC = () => {
     .filter(t => t.type === 'expense')
     .reduce((acc, curr) => acc + curr.amount, 0);
 
+  // Simplified chart data based on loaded transactions
   const chartData = [
-    { name: '12/01', income: 0, expense: 500 },
-    { name: '12/02', income: 0, expense: 1200 },
-    { name: '12/03', income: 0, expense: 300 },
-    { name: '12/04', income: 0, expense: 800 },
-    { name: '12/05', income: 45000, expense: 450 },
-    { name: '12/06', income: 0, expense: 230 },
+    { name: '目前概況', 收入: monthlyIncome, 支出: monthlyExpense },
   ];
+
+  if (loading) return (
+    <div className="flex flex-col items-center justify-center h-screen space-y-4">
+      <Loader2 className="animate-spin text-indigo-600" size={40} />
+      <p className="text-slate-500 font-medium">正在從雲端同步您的財務數據...</p>
+    </div>
+  );
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">財務總覽</h2>
-          <p className="text-slate-500">歡迎回來，這是您目前的財務健康狀況。</p>
+          <p className="text-slate-500">歡迎回來，這是您最新的雲端資產報告。</p>
         </div>
-        <button className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200">
+        <Link 
+          to="/transactions"
+          className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200"
+        >
           <Plus size={18} />
           <span>新增記錄</span>
-        </button>
+        </Link>
       </div>
 
-      {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
           <div className="flex items-center gap-4">
@@ -62,7 +86,7 @@ const Dashboard: React.FC = () => {
               <Wallet size={24} />
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-500">總資產淨值</p>
+              <p className="text-sm font-medium text-slate-500">雲端總資產</p>
               <h3 className="text-2xl font-bold text-slate-900">NT$ {totalBalance.toLocaleString()}</h3>
             </div>
           </div>
@@ -74,7 +98,7 @@ const Dashboard: React.FC = () => {
               <TrendingUp size={24} />
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-500">本月收入</p>
+              <p className="text-sm font-medium text-slate-500">累計收入</p>
               <h3 className="text-2xl font-bold text-slate-900 text-green-600">+ NT$ {monthlyIncome.toLocaleString()}</h3>
             </div>
           </div>
@@ -86,61 +110,51 @@ const Dashboard: React.FC = () => {
               <TrendingDown size={24} />
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-500">本月支出</p>
+              <p className="text-sm font-medium text-slate-500">累計支出</p>
               <h3 className="text-2xl font-bold text-slate-900 text-red-600">- NT$ {monthlyExpense.toLocaleString()}</h3>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Main Content Area */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Chart */}
         <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-          <div className="flex justify-between items-center mb-6">
-            <h4 className="font-bold text-slate-900">收支趨勢 (最近 7 天)</h4>
-            <select className="text-xs bg-slate-50 border-slate-200 rounded-md py-1">
-              <option>本週</option>
-              <option>本月</option>
-            </select>
-          </div>
+          <h4 className="font-bold text-slate-900 mb-6">收支分析</h4>
           <div className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} />
-                <Tooltip 
-                  cursor={{fill: '#f8fafc'}} 
-                  contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)'}}
-                />
-                <Bar dataKey="income" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
-                <Bar dataKey="expense" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} />
+                <YAxis axisLine={false} tickLine={false} />
+                <Tooltip cursor={{fill: '#f8fafc'}} contentStyle={{borderRadius: '12px', border: 'none'}} />
+                <Bar dataKey="收入" fill="#10b981" radius={[4, 4, 0, 0]} barSize={40} />
+                <Bar dataKey="支出" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={40} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Recent Transactions */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
           <div className="flex justify-between items-center mb-6">
-            <h4 className="font-bold text-slate-900">近期活動</h4>
-            <button className="text-indigo-600 text-xs font-semibold hover:underline">查看全部</button>
+            <h4 className="font-bold text-slate-900">最新活動</h4>
+            <Link to="/transactions" className="text-indigo-600 text-xs font-semibold hover:underline">查看全部</Link>
           </div>
           <div className="space-y-4">
-            {transactions.map(t => (
-              <div key={t.id} className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer">
+            {transactions.length === 0 ? (
+              <p className="text-center py-8 text-slate-400 text-sm italic">尚無雲端交易記錄</p>
+            ) : transactions.map(t => (
+              <div key={t.id} className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 transition-colors">
                 <div className="flex items-center gap-3">
                   <div className={`w-10 h-10 rounded-full flex items-center justify-center ${t.type === 'income' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
                     <ArrowUpRight size={18} className={t.type === 'expense' ? 'rotate-90' : ''} />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">{t.category}</p>
+                    <p className="text-sm font-semibold text-slate-900 truncate max-w-[120px]">{t.category}</p>
                     <p className="text-xs text-slate-500">{t.date}</p>
                   </div>
                 </div>
                 <p className={`text-sm font-bold ${t.type === 'income' ? 'text-green-600' : 'text-slate-900'}`}>
-                  {t.type === 'income' ? '+' : '-'} NT$ {t.amount}
+                  {t.type === 'income' ? '+' : '-'} {t.amount}
                 </p>
               </div>
             ))}

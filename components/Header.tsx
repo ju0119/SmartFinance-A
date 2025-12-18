@@ -2,6 +2,7 @@
 import React from 'react';
 import { User } from 'firebase/auth';
 import { Bell, Search, User as UserIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 interface HeaderProps {
   user: User;
@@ -27,15 +28,15 @@ const Header: React.FC<HeaderProps> = ({ user }) => {
           <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
         </button>
         
-        <div className="flex items-center gap-3">
+        <Link to="/settings" className="flex items-center gap-3 group transition-all">
           <div className="text-right hidden sm:block">
-            <p className="text-sm font-semibold text-slate-900">{user.displayName || '親愛的使用者'}</p>
+            <p className="text-sm font-semibold text-slate-900 group-hover:text-indigo-600">{user.displayName || '親愛的使用者'}</p>
             <p className="text-xs text-slate-500">{user.email}</p>
           </div>
-          <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700">
+          <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
             <UserIcon size={20} />
           </div>
-        </div>
+        </Link>
       </div>
     </header>
   );

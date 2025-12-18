@@ -11,6 +11,7 @@ import Dashboard from './pages/Dashboard';
 import Accounts from './pages/Accounts';
 import Transactions from './pages/Transactions';
 import Analysis from './pages/Analysis';
+import Settings from './pages/Settings';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -24,7 +25,11 @@ const App: React.FC = () => {
   useEffect(() => {
     if (isOffline) {
       // In offline mode, simulate a logged-in user for demonstration
-      setUser({ email: 'demo@example.com', uid: 'demo-uid' } as any);
+      setUser({ 
+        email: 'demo@example.com', 
+        uid: 'demo-uid',
+        displayName: '展示使用者'
+      } as any);
       setLoading(false);
       return;
     }
@@ -60,6 +65,7 @@ const App: React.FC = () => {
             <Route path="/accounts" element={user ? <Accounts /> : <Navigate to="/login" />} />
             <Route path="/transactions" element={user ? <Transactions /> : <Navigate to="/login" />} />
             <Route path="/analysis" element={user ? <Analysis /> : <Navigate to="/login" />} />
+            <Route path="/settings" element={user ? <Settings user={user} /> : <Navigate to="/login" />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </div>

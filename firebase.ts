@@ -21,12 +21,12 @@ if (firebaseConfigStr) {
     auth = getAuth(app);
     db = getFirestore(app);
     isOffline = false;
-    console.log("Firebase initialized successfully");
+    console.log("Firebase 服務已成功連線");
   } catch (error) {
-    console.error("Failed to parse FIREBASE_CONFIG or initialize Firebase:", error);
+    console.error("Firebase 初始化失敗:", error);
   }
 } else {
-  console.warn("FIREBASE_CONFIG not found. Running in demo mode.");
+  console.warn("未偵測到 FIREBASE_CONFIG，目前運行於 Demo 模式。");
 }
 
 export { auth, db, isOffline };

@@ -1,64 +1,87 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  Plus, 
-  Search, 
-  Filter, 
-  ArrowUpRight, 
-  ArrowDownRight,
-  Calendar,
-  Tag,
-  Download
+  Plus, Search, Filter, ArrowUpRight, ArrowDownRight, 
+  Calendar, Tag, Download, X, Loader2 
 } from 'lucide-react';
+import { collection, query, onSnapshot, addDoc, orderBy, limit } from 'firebase/firestore';
+import { db, auth, isOffline } from '../firebase';
 import { DEMO_TRANSACTIONS, CATEGORIES } from '../constants';
 import { Transaction } from '../types';
 
 const Transactions: React.FC = () => {
-  const [transactions] = useState<Transaction[]>(DEMO_TRANSACTIONS);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [newTx, setNewTx] = useState({ 
+    amount: '', type: 'expense', category: '餐飲飲食', note: '', date: new Date().toISOString().split('T')[0] 
+  });
+
+  useEffect(() => {
+    if (isOffline) {
+      setTransactions(DEMO_TRANSACTIONS);
+      setLoading(false);
+      return;
+    }
+
+    if (!db || !auth?.currentUser) return;
+
+    const q = query(
+      collection(db, `users/${auth.currentUser.uid}/transactions`),
+      orderBy('date', 'desc'),
+      limit(50)
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
+      setTransactions(data);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const handleAddTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isOffline || !db || !auth?.currentUser) return;
+
+    try {
+      await addDoc(collection(db, `users/${auth.currentUser.uid}/transactions`), {
+        ...newTx,
+        amount: Number(newTx.amount),
+        createdAt: Date.now()
+      });
+      setShowModal(false);
+      setNewTx({ amount: '', type: 'expense', category: '餐飲飲食', note: '', date: new Date().toISOString().split('T')[0] });
+    } catch (error) {
+      alert("儲存失敗，請檢查資料。");
+    }
+  };
+
+  if (loading) return (
+    <div className="flex items-center justify-center h-64 text-slate-400">
+      <Loader2 className="animate-spin mr-2" /> 讀取雲端記錄中...
+    </div>
+  );
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-left-4 duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">財務收支記錄</h2>
-          <p className="text-slate-500">追蹤每一筆資金流向，掌握開支細節。</p>
+          <p className="text-slate-500">所有數據已透過雲端加密存儲。</p>
         </div>
         <div className="flex gap-2">
-           <button className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg hover:bg-slate-50 transition-colors">
-            <Download size={18} />
-            <span className="md:inline hidden">匯出報表</span>
-          </button>
-          <button className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100">
+          <button 
+            onClick={() => setShowModal(true)}
+            className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100"
+          >
             <Plus size={18} />
             <span>新增收支</span>
           </button>
         </div>
       </div>
 
-      {/* Filters bar */}
-      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-wrap items-center gap-4">
-        <div className="flex-1 min-w-[200px] relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-          <input 
-            type="text" 
-            placeholder="搜尋備註、分類..." 
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border-none rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-        </div>
-        
-        <div className="flex items-center gap-2">
-          <button className="px-4 py-2 text-sm bg-slate-50 text-slate-600 rounded-xl hover:bg-slate-100 flex items-center gap-2 font-medium">
-            <Filter size={16} />
-            篩選
-          </button>
-          <button className="px-4 py-2 text-sm bg-slate-50 text-slate-600 rounded-xl hover:bg-slate-100 flex items-center gap-2 font-medium">
-            <Calendar size={16} />
-            時間範圍
-          </button>
-        </div>
-      </div>
-
-      {/* Transaction Table */}
       <div className="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
@@ -66,7 +89,6 @@ const Transactions: React.FC = () => {
               <tr>
                 <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider">日期 / 備註</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider">分類</th>
-                <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider">帳戶</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider text-right">金額</th>
               </tr>
             </thead>
@@ -90,9 +112,6 @@ const Transactions: React.FC = () => {
                       {t.category}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
-                    <p className="text-sm text-slate-600">國泰世華 (..1234)</p>
-                  </td>
                   <td className="px-6 py-4 text-right">
                     <p className={`text-sm font-black ${t.type === 'income' ? 'text-green-600' : 'text-slate-900'}`}>
                       {t.type === 'income' ? '+' : '-'} NT$ {t.amount.toLocaleString()}
@@ -103,14 +122,71 @@ const Transactions: React.FC = () => {
             </tbody>
           </table>
         </div>
-        
-        {transactions.length === 0 && (
-          <div className="py-20 text-center">
-            <p className="text-slate-400 font-medium">尚無收支記錄</p>
-            <button className="text-indigo-600 font-bold mt-2 hover:underline">立即新增第一筆</button>
-          </div>
-        )}
       </div>
+
+      {/* Add Transaction Modal */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-md shadow-2xl animate-in slide-in-from-bottom-8 duration-300">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-bold">記錄一筆新收支</h3>
+              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-900"><X size={24} /></button>
+            </div>
+            <form onSubmit={handleAddTx} className="space-y-4">
+              <div className="flex bg-slate-100 p-1 rounded-xl">
+                <button 
+                  type="button" onClick={() => setNewTx({...newTx, type: 'expense'})}
+                  className={`flex-1 py-2 rounded-lg font-bold transition-all ${newTx.type === 'expense' ? 'bg-white shadow-sm text-red-600' : 'text-slate-500'}`}
+                >支出</button>
+                <button 
+                  type="button" onClick={() => setNewTx({...newTx, type: 'income'})}
+                  className={`flex-1 py-2 rounded-lg font-bold transition-all ${newTx.type === 'income' ? 'bg-white shadow-sm text-green-600' : 'text-slate-500'}`}
+                >收入</button>
+              </div>
+              <div className="space-y-1">
+                <label className="text-sm font-semibold">金額 (NT$)</label>
+                <input 
+                  type="number" required value={newTx.amount} 
+                  onChange={e => setNewTx({...newTx, amount: e.target.value})}
+                  className="w-full px-4 py-4 bg-slate-50 border-none rounded-xl text-2xl font-black outline-none focus:ring-2 focus:ring-indigo-500" 
+                  placeholder="0"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-sm font-semibold">分類</label>
+                  <select 
+                    value={newTx.category} onChange={e => setNewTx({...newTx, category: e.target.value})}
+                    className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl outline-none"
+                  >
+                    {CATEGORIES.filter(c => c.type === newTx.type).map(c => (
+                      <option key={c.id} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-sm font-semibold">日期</label>
+                  <input 
+                    type="date" required value={newTx.date} 
+                    onChange={e => setNewTx({...newTx, date: e.target.value})}
+                    className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl outline-none"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-sm font-semibold">備註</label>
+                <input 
+                  type="text" value={newTx.note} 
+                  onChange={e => setNewTx({...newTx, note: e.target.value})}
+                  className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl outline-none" 
+                  placeholder="寫點什麼..."
+                />
+              </div>
+              <button type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold mt-4 hover:bg-indigo-700 transition-all">儲存記錄</button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
